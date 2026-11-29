@@ -142,7 +142,7 @@ internal sealed class TrayApp : IDisposable
     private bool _clickThrough;
     private bool _disposed;
 
-    private const string AppVersion = "1.0.6";
+    private const string AppVersion = "1.0.7";
     private const int HotkeyId = 0x5049;
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string AppValue = "PiPClickThrough";
@@ -238,7 +238,13 @@ internal sealed class TrayApp : IDisposable
             if (previousStyle == IntPtr.Zero && styleError != 0)
                 throw new System.ComponentModel.Win32Exception(styleError);
 
-            if (!Native.SetLayeredWindowAttributes(_target, 0, 255, Native.LWA_ALPHA))
+            // Opera GX already creates its PiP window as a layered window
+            // (WS_EX_LAYERED is present in its original extended style). Do not call
+            // SetLayeredWindowAttributes on that existing surface: Chromium may manage
+            // it with UpdateLayeredWindow, and mixing the two APIs can break rendering.
+            // Only initialize alpha when we had to turn a non-layered window into one.
+            if ((_originalExStyle & Native.WS_EX_LAYERED) == 0 &&
+                !Native.SetLayeredWindowAttributes(_target, 0, 255, Native.LWA_ALPHA))
                 throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
 
             long appliedStyle = Native.GetWindowLongPtr(_target, Native.GWL_EXSTYLE).ToInt64();
@@ -320,6 +326,10 @@ internal sealed class TrayApp : IDisposable
         {
             "PiP Click-through - Opera GX window diagnostics",
             "This report includes visible and hidden top-level windows belonging to Opera GX processes.",
+            $"App click-through state: {_clickThrough}",
+            _target != IntPtr.Zero && Native.IsWindow(_target)
+                ? $"Current target: 0x{_target.ToInt64():X} | ExStyle: 0x{Native.GetWindowLongPtr(_target, Native.GWL_EXSTYLE).ToInt64():X} | WS_EX_LAYERED: {(Native.GetWindowLongPtr(_target, Native.GWL_EXSTYLE).ToInt64() & Native.WS_EX_LAYERED) != 0} | WS_EX_TRANSPARENT: {(Native.GetWindowLongPtr(_target, Native.GWL_EXSTYLE).ToInt64() & Native.WS_EX_TRANSPARENT) != 0}"
+                : "Current target: none",
             ""
         };
 
