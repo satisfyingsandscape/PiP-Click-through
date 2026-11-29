@@ -142,13 +142,14 @@ internal sealed class TrayApp : IDisposable
     private bool _clickThrough;
     private bool _disposed;
 
+    private const string AppVersion = "1.0.6";
     private const int HotkeyId = 0x5049;
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string AppValue = "PiPClickThrough";
 
     public TrayApp()
     {
-        _status = new ToolStripMenuItem("Status: waiting for a PiP window") { Enabled = false };
+        _status = new ToolStripMenuItem($"PiP Click-through v{AppVersion}") { Enabled = false };
         _toggle = new ToolStripMenuItem("Enable click-through (Ctrl + Alt + P)", null, (_, _) => Toggle());
         var detect = new ToolStripMenuItem("Find PiP window", null, (_, _) => DetectAndReport());
         var diagnostics = new ToolStripMenuItem("Copy Opera GX window diagnostics", null, (_, _) => CopyOperaGxDiagnostics());
@@ -209,8 +210,9 @@ internal sealed class TrayApp : IDisposable
             return;
         }
 
-        if (!Native.IsWindow(_target))
-            _target = FindBrowserPipWindow();
+        // Always resolve the current PiP window when enabling. Browsers can recreate
+        // the player while the previous HWND remains technically valid.
+        _target = FindBrowserPipWindow();
 
         if (_target == IntPtr.Zero)
         {
@@ -227,13 +229,27 @@ internal sealed class TrayApp : IDisposable
             _hasOriginalStyle = true;
 
             long newStyle = _originalExStyle | Native.WS_EX_LAYERED | Native.WS_EX_TRANSPARENT;
-            Native.SetWindowLongPtr(_target, Native.GWL_EXSTYLE, new IntPtr(newStyle));
-            // Alpha 255 = opaque. Layered + transparent makes the window pass mouse input through.
+
+            // SetWindowLongPtr returns the previous value. Check the last error separately,
+            // then verify that Windows actually applied both click-through flags.
+            Marshal.SetLastPInvokeError(0);
+            IntPtr previousStyle = Native.SetWindowLongPtr(_target, Native.GWL_EXSTYLE, new IntPtr(newStyle));
+            int styleError = Marshal.GetLastPInvokeError();
+            if (previousStyle == IntPtr.Zero && styleError != 0)
+                throw new System.ComponentModel.Win32Exception(styleError);
+
             if (!Native.SetLayeredWindowAttributes(_target, 0, 255, Native.LWA_ALPHA))
                 throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
 
-            Native.SetWindowPos(_target, Native.HWND_TOPMOST, 0, 0, 0, 0,
-                Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | Native.SWP_FRAMECHANGED);
+            long appliedStyle = Native.GetWindowLongPtr(_target, Native.GWL_EXSTYLE).ToInt64();
+            long requiredStyle = Native.WS_EX_LAYERED | Native.WS_EX_TRANSPARENT;
+            if ((appliedStyle & requiredStyle) != requiredStyle)
+                throw new InvalidOperationException("Windows did not apply the click-through window styles.");
+
+            if (!Native.SetWindowPos(_target, Native.HWND_TOPMOST, 0, 0, 0, 0,
+                Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | Native.SWP_FRAMECHANGED))
+                throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+
             _clickThrough = true;
             _tray.ShowBalloonTip(1800, "PiP Click-through enabled",
                 "Mouse clicks now pass through the video. Press Ctrl + Alt + P to restore them.",
@@ -408,15 +424,15 @@ internal sealed class TrayApp : IDisposable
                     className.StartsWith("Chrome_WidgetWin_", StringComparison.Ordinal) ||
                     className.Equals("Chrome_RenderWidgetHostHWND", StringComparison.Ordinal);
 
-                bool isOperaGx = processPath.Contains("Opera GX", StringComparison.OrdinalIgnoreCase) ||
-                                 processName.Equals("opera_gx", StringComparison.OrdinalIgnoreCase);
-
+                // Some Opera GX processes do not expose MainModule.FileName, so identify
+                // the PiP window by the Opera process plus its exact PiP title.
+                bool isOperaGxPip = isOperaFamily && hasPipTitle;
                 bool hasOtherBrowserPipSignal = isTopmost || hasOwner || hasPipTitle;
 
-                // For Opera GX, the explicit PiP window title is the reliable identifier.
-                // Do not mistake unrelated topmost/tool windows for the video player.
+                // Opera GX's explicit title is the reliable identifier. Do not mistake
+                // unrelated topmost/tool windows for the video player.
                 if (!validChromiumClass ||
-                    (isOperaGx ? !hasPipTitle : !hasOtherBrowserPipSignal) ||
+                    (isOperaGxPip ? !hasPipTitle : !hasOtherBrowserPipSignal) ||
                     width >= screenWidth * 3 / 4 ||
                     height >= screenHeight * 3 / 4)
                     return true;
@@ -496,13 +512,11 @@ internal sealed class TrayApp : IDisposable
 
     private void UpdateMenu()
     {
-        _status.Text = _clickThrough ? "Status: click-through enabled"
-            : Native.IsWindow(_target) ? "Status: PiP window detected"
-            : "Status: waiting for a PiP window";
+        _status.Text = $"PiP Click-through v{AppVersion}";
         _toggle.Text = _clickThrough ? "Disable click-through (Ctrl + Alt + P)"
             : "Enable click-through (Ctrl + Alt + P)";
         _startup.Checked = IsStartupEnabled();
-        _tray.Text = _clickThrough ? "PiP Click-through — enabled" : "PiP Click-through";
+        _tray.Text = $"PiP Click-through v{AppVersion}" + (_clickThrough ? " — enabled" : "");
     }
 
     private void Restart()
