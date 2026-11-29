@@ -213,7 +213,7 @@ internal sealed class TrayApp : IDisposable
         if (_target == IntPtr.Zero)
         {
             _tray.ShowBalloonTip(3500, "PiP window not found",
-                "Open a video in Picture-in-Picture mode in Opera, Chrome, or Firefox, then try again.",
+                "Open a video in Picture-in-Picture mode in Opera GX, Opera, Chrome, or Firefox, then try again.",
                 ToolTipIcon.Info);
             UpdateMenu();
             return;
@@ -284,7 +284,7 @@ internal sealed class TrayApp : IDisposable
         if (_target == IntPtr.Zero)
         {
             _tray.ShowBalloonTip(3000, "No PiP window detected",
-                "Make sure a video is open in Picture-in-Picture mode in Opera, Chrome, or Firefox.", ToolTipIcon.Info);
+                "Make sure a video is open in Picture-in-Picture mode in Opera GX, Opera, Chrome, or Firefox.", ToolTipIcon.Info);
         }
         else
         {
@@ -315,11 +315,11 @@ internal sealed class TrayApp : IDisposable
             }
             catch { return true; }
 
-            bool isOperaGx = processName.Equals("opera_gx", StringComparison.OrdinalIgnoreCase) ||
-                             processPath.Contains("Opera GX", StringComparison.OrdinalIgnoreCase);
+            bool isOperaFamily = processName.Equals("opera", StringComparison.OrdinalIgnoreCase) ||
+                                 processName.Equals("opera_gx", StringComparison.OrdinalIgnoreCase) ||
+                                 processPath.Contains("Opera GX", StringComparison.OrdinalIgnoreCase);
             bool isChromeBased = processName.Equals("chrome", StringComparison.OrdinalIgnoreCase) ||
-                                 processName.Equals("opera", StringComparison.OrdinalIgnoreCase) ||
-                                 isOperaGx;
+                                 isOperaFamily;
             bool isFirefox = processName.Equals("firefox", StringComparison.OrdinalIgnoreCase);
             if (!isChromeBased && !isFirefox) return true;
 
@@ -350,7 +350,7 @@ internal sealed class TrayApp : IDisposable
                     className.Equals("Chrome_WidgetWin_0", StringComparison.Ordinal);
 
                 if (!validChromiumClass || !isTopmost ||
-                    (!hasNoOwner && !isOperaGx && !hasPipTitle) ||
+                    (!hasNoOwner && !isOperaFamily && !hasPipTitle) ||
                     width >= screenWidth * 3 / 4 ||
                     height >= screenHeight * 3 / 4)
                     return true;
