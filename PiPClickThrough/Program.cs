@@ -151,6 +151,7 @@ internal sealed class TrayApp : IDisposable
         _status = new ToolStripMenuItem("Status: waiting for a PiP window") { Enabled = false };
         _toggle = new ToolStripMenuItem("Enable click-through (Ctrl + Alt + P)", null, (_, _) => Toggle());
         var detect = new ToolStripMenuItem("Find PiP window", null, (_, _) => DetectAndReport());
+        var diagnostics = new ToolStripMenuItem("Copy Opera GX window diagnostics", null, (_, _) => CopyOperaGxDiagnostics());
         var restore = new ToolStripMenuItem("Restore mouse input", null, (_, _) => DisableClickThrough());
         _startup = new ToolStripMenuItem("Start with Windows", null, (_, _) => ToggleStartup())
         {
@@ -165,6 +166,7 @@ internal sealed class TrayApp : IDisposable
         _menu.Items.Add(_toggle);
         _menu.Items.Add(restore);
         _menu.Items.Add(detect);
+        _menu.Items.Add(diagnostics);
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(_startup);
         _menu.Items.Add(new ToolStripSeparator());
@@ -296,6 +298,60 @@ internal sealed class TrayApp : IDisposable
         UpdateMenu();
     }
 
+    private void CopyOperaGxDiagnostics()
+    {
+        var lines = new List<string>
+        {
+            "PiP Click-through - Opera GX window diagnostics",
+            "This report includes visible and hidden top-level windows belonging to Opera GX processes.",
+            ""
+        };
+
+        Native.EnumWindows((hwnd, _) =>
+        {
+            Native.GetWindowThreadProcessId(hwnd, out uint pid);
+            try
+            {
+                using var process = Process.GetProcessById((int)pid);
+                string processName = process.ProcessName;
+                string processPath = "";
+                try { processPath = process.MainModule?.FileName ?? ""; }
+                catch { }
+
+                bool isOperaGx = processPath.Contains("Opera GX", StringComparison.OrdinalIgnoreCase) ||
+                                 processName.Equals("opera_gx", StringComparison.OrdinalIgnoreCase);
+                if (!isOperaGx && !processName.Equals("opera", StringComparison.OrdinalIgnoreCase))
+                    return true;
+
+                Native.GetWindowRect(hwnd, out var rect);
+                long exStyle = Native.GetWindowLongPtr(hwnd, Native.GWL_EXSTYLE).ToInt64();
+                IntPtr owner = Native.GetWindow(hwnd, Native.GW_OWNER);
+                lines.Add($"HWND: 0x{hwnd.ToInt64():X} | PID: {pid} | Visible: {Native.IsWindowVisible(hwnd)}");
+                lines.Add($"Process: {processName} | Path: {processPath}");
+                lines.Add($"Class: {Native.GetWindowClassName(hwnd)} | Size: {rect.Right - rect.Left}x{rect.Bottom - rect.Top}");
+                lines.Add($"ExStyle: 0x{exStyle:X} | Topmost: {(exStyle & Native.WS_EX_TOPMOST) != 0} | ToolWindow: {(exStyle & Native.WS_EX_TOOLWINDOW) != 0} | Owner: 0x{owner.ToInt64():X}");
+                lines.Add($"Title: {Native.GetWindowTitle(hwnd)}");
+                lines.Add("");
+            }
+            catch { }
+            return true;
+        }, IntPtr.Zero);
+
+        if (lines.Count == 3)
+            lines.Add("No Opera GX process windows were found.");
+
+        try
+        {
+            Clipboard.SetText(string.Join(Environment.NewLine, lines));
+            _tray.ShowBalloonTip(3000, "Opera GX diagnostics copied",
+                "Paste the copied report into your support conversation.", ToolTipIcon.Info);
+        }
+        catch (Exception ex)
+        {
+            _tray.ShowBalloonTip(4000, "Could not copy diagnostics", ex.Message, ToolTipIcon.Error);
+        }
+    }
+
     private static IntPtr FindBrowserPipWindow()
     {
         var candidates = new List<(IntPtr Hwnd, int Area, string Title, int Priority)>();
@@ -330,29 +386,37 @@ internal sealed class TrayApp : IDisposable
 
             if (isChromeBased)
             {
-                // Chromium PiP uses a dedicated Chrome_WidgetWin_1 top-level window.
-                // It is topmost, has no owner, and is much smaller than the screen.
+                // Chromium-based browsers do not expose one guaranteed PiP window
+                // class/style combination. Opera GX builds can differ from Chrome,
+                // so accept Chromium widget class variants and use several PiP signals.
                 string className = Native.GetWindowClassName(hwnd);
                 long exStyle = Native.GetWindowLongPtr(hwnd, Native.GWL_EXSTYLE).ToInt64();
                 int screenWidth = Native.GetSystemMetrics(Native.SM_CXSCREEN);
                 int screenHeight = Native.GetSystemMetrics(Native.SM_CYSCREEN);
-
                 bool isTopmost = (exStyle & Native.WS_EX_TOPMOST) != 0;
-                bool hasNoOwner = Native.GetWindow(hwnd, Native.GW_OWNER) == IntPtr.Zero;
+                bool hasOwner = Native.GetWindow(hwnd, Native.GW_OWNER) != IntPtr.Zero;
                 bool hasPipTitle = Native.GetWindowTitle(hwnd).Contains(
                     "Picture-in-Picture", StringComparison.OrdinalIgnoreCase);
+                bool isToolWindow = (exStyle & Native.WS_EX_TOOLWINDOW) != 0;
 
-                // Opera GX may expose its Chromium PiP player with an owner window,
-                // unlike Chrome's usual standalone player. Keep the topmost/size checks,
-                // but allow that owner for Opera GX and prioritize an explicit PiP title.
                 bool validChromiumClass =
-                    className.Equals("Chrome_WidgetWin_1", StringComparison.Ordinal) ||
-                    className.Equals("Chrome_WidgetWin_0", StringComparison.Ordinal);
+                    className.StartsWith("Chrome_WidgetWin_", StringComparison.Ordinal) ||
+                    className.Equals("Chrome_RenderWidgetHostHWND", StringComparison.Ordinal);
 
-                if (!validChromiumClass || !isTopmost ||
-                    (!hasNoOwner && !isOperaFamily && !hasPipTitle) ||
+                bool isOperaGx = processPath.Contains("Opera GX", StringComparison.OrdinalIgnoreCase) ||
+                                 processName.Equals("opera_gx", StringComparison.OrdinalIgnoreCase);
+
+                bool hasOperaGxPipSignal = isTopmost || hasOwner || hasPipTitle || isToolWindow;
+                bool hasOtherBrowserPipSignal = isTopmost || hasOwner || hasPipTitle;
+
+                if (!validChromiumClass ||
+                    (isOperaGx ? !hasOperaGxPipSignal : !hasOtherBrowserPipSignal) ||
                     width >= screenWidth * 3 / 4 ||
                     height >= screenHeight * 3 / 4)
+                    return true;
+
+                // Avoid treating tiny helper windows as video players.
+                if (width < 120 || height < 70)
                     return true;
             }
             else
@@ -506,6 +570,7 @@ internal static class Native
     public const long WS_EX_TRANSPARENT = 0x00000020L;
     public const long WS_EX_LAYERED = 0x00080000L;
     public const long WS_EX_TOPMOST = 0x00000008L;
+    public const long WS_EX_TOOLWINDOW = 0x00000080L;
     public const int GW_OWNER = 4;
     public const int SM_CXSCREEN = 0;
     public const int SM_CYSCREEN = 1;
