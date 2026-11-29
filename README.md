@@ -5,7 +5,7 @@ A small Windows utility that lets mouse clicks pass through a browser's Picture-
 ## Download
 
 1. Open [Releases](https://github.com/satisfyingsandscape/PiP-Click-through/releases).
-2. Download `PiPClickThrough-v1.0.6-win-x64.exe`.
+2. Download `PiPClickThrough-v1.0.7-win-x64.exe`.
 3. Run the downloaded executable.
 
 The download is a **single standalone executable**. No ZIP extraction, separate runtime, or installation is needed.
@@ -37,7 +37,7 @@ The app does not capture, crop, or modify the video.
 ## How to use
 
 1. Open a video in one of the supported browsers and switch it to Picture-in-Picture mode.
-2. Run `PiPClickThrough.exe`.
+2. Run `PiPClickThrough-v1.0.7-win-x64.exe`.
 3. Right-click its icon in the notification area and choose **Find PiP window**.
 4. If Opera GX is not detected, choose **Copy Opera GX window diagnostics** and share the copied report when requesting support.
 5. Choose **Enable click-through**.
