@@ -10,10 +10,43 @@ internal static class Program
     [STAThread]
     private static void Main()
     {
-        ApplicationConfiguration.Initialize();
-        StartMenuShortcut.Ensure();
-        using var app = new TrayApp();
-        Application.Run();
+        if (!SingleInstance.Acquire())
+            return;
+
+        try
+        {
+            ApplicationConfiguration.Initialize();
+            StartMenuShortcut.Ensure();
+            using var app = new TrayApp();
+            Application.Run();
+        }
+        finally
+        {
+            SingleInstance.Dispose();
+        }
+    }
+}
+
+internal static class SingleInstance
+{
+    private static Mutex? _mutex;
+
+    public static bool Acquire()
+    {
+        _mutex = new Mutex(initiallyOwned: true, name: @"Local\\PiPClickThrough_SingleInstance", out bool createdNew);
+        return createdNew;
+    }
+
+    public static void Release()
+    {
+        try { _mutex?.ReleaseMutex(); }
+        catch (ApplicationException) { }
+    }
+
+    public static void Dispose()
+    {
+        _mutex?.Dispose();
+        _mutex = null;
     }
 }
 
@@ -42,6 +75,33 @@ internal static class StartMenuShortcut
                 if (shell is null) return;
 
                 dynamic shellObject = shell;
+
+                // Remove stale/duplicate PiP Click-through shortcuts, including shortcuts
+                // left behind by older extracted copies in Downloads.
+                foreach (string existingLink in Directory.EnumerateFiles(
+                    programsFolder, "*.lnk", SearchOption.AllDirectories))
+                {
+                    object? existingShortcut = null;
+                    try
+                    {
+                        existingShortcut = shellObject.CreateShortcut(existingLink);
+                        string target = ((string?)((dynamic)existingShortcut).TargetPath) ?? "";
+                        if (Path.GetFileName(target).Equals("PiPClickThrough.exe",
+                                StringComparison.OrdinalIgnoreCase) &&
+                            !Path.GetFullPath(existingLink).Equals(Path.GetFullPath(shortcutPath),
+                                StringComparison.OrdinalIgnoreCase))
+                        {
+                            File.Delete(existingLink);
+                        }
+                    }
+                    catch { /* Ignore unrelated or inaccessible shortcuts. */ }
+                    finally
+                    {
+                        if (existingShortcut is not null && Marshal.IsComObject(existingShortcut))
+                            Marshal.FinalReleaseComObject(existingShortcut);
+                    }
+                }
+
                 shortcut = shellObject.CreateShortcut(shortcutPath);
                 dynamic shortcutObject = shortcut;
                 shortcutObject.TargetPath = executable;
@@ -252,9 +312,15 @@ internal sealed class TrayApp : IDisposable
             }
             catch { return true; }
 
+            string processPath = "";
+            try { processPath = process.MainModule?.FileName ?? ""; }
+            catch { }
+
+            bool isOperaGx = processName.Equals("opera_gx", StringComparison.OrdinalIgnoreCase) ||
+                             processPath.Contains("Opera GX", StringComparison.OrdinalIgnoreCase);
             bool isChromeBased = processName.Equals("chrome", StringComparison.OrdinalIgnoreCase) ||
                                  processName.Equals("opera", StringComparison.OrdinalIgnoreCase) ||
-                                 processName.Equals("opera_gx", StringComparison.OrdinalIgnoreCase);
+                                 isOperaGx;
             bool isFirefox = processName.Equals("firefox", StringComparison.OrdinalIgnoreCase);
             if (!isChromeBased && !isFirefox) return true;
 
@@ -272,9 +338,20 @@ internal sealed class TrayApp : IDisposable
                 int screenWidth = Native.GetSystemMetrics(Native.SM_CXSCREEN);
                 int screenHeight = Native.GetSystemMetrics(Native.SM_CYSCREEN);
 
-                if (!className.Equals("Chrome_WidgetWin_1", StringComparison.Ordinal) ||
-                    (exStyle & Native.WS_EX_TOPMOST) == 0 ||
-                    Native.GetWindow(hwnd, Native.GW_OWNER) != IntPtr.Zero ||
+                bool isTopmost = (exStyle & Native.WS_EX_TOPMOST) != 0;
+                bool hasNoOwner = Native.GetWindow(hwnd, Native.GW_OWNER) == IntPtr.Zero;
+                bool hasPipTitle = Native.GetWindowTitle(hwnd).Contains(
+                    "Picture-in-Picture", StringComparison.OrdinalIgnoreCase);
+
+                // Opera GX may expose its Chromium PiP player with an owner window,
+                // unlike Chrome's usual standalone player. Keep the topmost/size checks,
+                // but allow that owner for Opera GX and prioritize an explicit PiP title.
+                bool validChromiumClass =
+                    className.Equals("Chrome_WidgetWin_1", StringComparison.Ordinal) ||
+                    className.Equals("Chrome_WidgetWin_0", StringComparison.Ordinal);
+
+                if (!validChromiumClass || !isTopmost ||
+                    (!hasNoOwner && !isOperaGx && !hasPipTitle) ||
                     width >= screenWidth * 3 / 4 ||
                     height >= screenHeight * 3 / 4)
                     return true;
@@ -310,9 +387,10 @@ internal sealed class TrayApp : IDisposable
             }
 
             string title = Native.GetWindowTitle(hwnd);
+            string candidateTitle = Native.GetWindowTitle(hwnd);
             int priority = isFirefox
                 ? (Native.GetWindowClassName(hwnd).Equals("MozillaDialogClass", StringComparison.Ordinal) ? 0 : 1)
-                : 0;
+                : (candidateTitle.Contains("Picture-in-Picture", StringComparison.OrdinalIgnoreCase) ? 0 : 1);
             candidates.Add((hwnd, width * height, title, priority));
             return true;
         }, IntPtr.Zero);
@@ -360,6 +438,8 @@ internal sealed class TrayApp : IDisposable
     {
         try
         {
+            // Release the single-instance lock before starting the replacement process.
+            SingleInstance.Release();
             Process.Start(new ProcessStartInfo(Application.ExecutablePath)
             {
                 UseShellExecute = true
