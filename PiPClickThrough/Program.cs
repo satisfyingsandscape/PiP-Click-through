@@ -395,8 +395,13 @@ internal sealed class TrayApp : IDisposable
                 int screenHeight = Native.GetSystemMetrics(Native.SM_CYSCREEN);
                 bool isTopmost = (exStyle & Native.WS_EX_TOPMOST) != 0;
                 bool hasOwner = Native.GetWindow(hwnd, Native.GW_OWNER) != IntPtr.Zero;
-                bool hasPipTitle = Native.GetWindowTitle(hwnd).Contains(
-                    "Picture-in-Picture", StringComparison.OrdinalIgnoreCase);
+                // Opera GX reports the PiP title as "Picture in Picture" (spaces,
+                // unlike some Chromium builds that use "Picture-in-Picture").
+                // Normalize punctuation so both title variants are recognized.
+                string normalizedTitle = new string(Native.GetWindowTitle(hwnd)
+                    .Where(char.IsLetterOrDigit).ToArray());
+                bool hasPipTitle = normalizedTitle.Contains(
+                    "PictureinPicture", StringComparison.OrdinalIgnoreCase);
                 bool isToolWindow = (exStyle & Native.WS_EX_TOOLWINDOW) != 0;
 
                 bool validChromiumClass =
@@ -406,11 +411,12 @@ internal sealed class TrayApp : IDisposable
                 bool isOperaGx = processPath.Contains("Opera GX", StringComparison.OrdinalIgnoreCase) ||
                                  processName.Equals("opera_gx", StringComparison.OrdinalIgnoreCase);
 
-                bool hasOperaGxPipSignal = isTopmost || hasOwner || hasPipTitle || isToolWindow;
                 bool hasOtherBrowserPipSignal = isTopmost || hasOwner || hasPipTitle;
 
+                // For Opera GX, the explicit PiP window title is the reliable identifier.
+                // Do not mistake unrelated topmost/tool windows for the video player.
                 if (!validChromiumClass ||
-                    (isOperaGx ? !hasOperaGxPipSignal : !hasOtherBrowserPipSignal) ||
+                    (isOperaGx ? !hasPipTitle : !hasOtherBrowserPipSignal) ||
                     width >= screenWidth * 3 / 4 ||
                     height >= screenHeight * 3 / 4)
                     return true;
@@ -451,9 +457,11 @@ internal sealed class TrayApp : IDisposable
 
             string title = Native.GetWindowTitle(hwnd);
             string candidateTitle = Native.GetWindowTitle(hwnd);
+            string normalizedCandidateTitle = new string(candidateTitle
+                .Where(char.IsLetterOrDigit).ToArray());
             int priority = isFirefox
                 ? (Native.GetWindowClassName(hwnd).Equals("MozillaDialogClass", StringComparison.Ordinal) ? 0 : 1)
-                : (candidateTitle.Contains("Picture-in-Picture", StringComparison.OrdinalIgnoreCase) ? 0 : 1);
+                : (normalizedCandidateTitle.Contains("PictureinPicture", StringComparison.OrdinalIgnoreCase) ? 0 : 1);
             candidates.Add((hwnd, width * height, title, priority));
             return true;
         }, IntPtr.Zero);
