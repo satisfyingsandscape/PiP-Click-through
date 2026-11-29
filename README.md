@@ -14,7 +14,7 @@ The download is a **single standalone executable**. No ZIP extraction, separate 
 
 ## Supported browsers
 
-- Opera and Opera GX
+- Opera and Opera GX (including its `Picture in Picture` window-title variant).
 - Google Chrome
 - Mozilla Firefox
 
