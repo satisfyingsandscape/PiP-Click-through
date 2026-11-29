@@ -363,7 +363,7 @@ internal sealed class TrayApp : IDisposable
             return true;
         }, IntPtr.Zero);
 
-        if (lines.Count == 3)
+        if (lines.Count == 5)
             lines.Add("No Opera GX process windows were found.");
 
         try
