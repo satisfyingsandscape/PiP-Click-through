@@ -5,10 +5,10 @@ A small Windows utility that lets mouse clicks pass through a browser's Picture-
 ## Download
 
 1. Open [Releases](https://github.com/satisfyingsandscape/PiP-Click-through/releases).
-2. Download `PiPClickThrough-win-x64.zip`.
-3. Extract the ZIP and run `PiPClickThrough.exe`.
+2. Download `PiPClickThrough-win-x64.exe`.
+3. Run the downloaded executable.
 
-The download contains a **single standalone executable**. No separate runtime or installation is needed.
+The download is a **single standalone executable**. No ZIP extraction, separate runtime, or installation is needed.
 
 **Platform:** Windows 10/11 (64-bit). macOS and Linux are not supported.
 
@@ -18,7 +18,7 @@ The download contains a **single standalone executable**. No separate runtime or
 - Google Chrome
 - Mozilla Firefox
 
-PiP detection uses browser-specific window properties and prioritizes windows explicitly identified as Picture-in-Picture. Opera GX detection also accounts for Chromium windows that have an owner window. Browser updates or unusual window layouts may still affect detection.
+PiP detection uses browser-specific window properties. Opera GX detection accepts additional Chromium window-class variants and checks multiple PiP indicators because its window styles can differ from Chrome. Browser updates or unusual window layouts may still affect detection.
 
 ## Features
 
@@ -39,9 +39,10 @@ The app does not capture, crop, or modify the video.
 1. Open a video in one of the supported browsers and switch it to Picture-in-Picture mode.
 2. Run `PiPClickThrough.exe`.
 3. Right-click its icon in the notification area and choose **Find PiP window**.
-4. Choose **Enable click-through**.
-5. Use **Restart** in the tray menu to relaunch the app, or **Exit** to close it.
-5. Press `Ctrl + Alt + P` or choose **Restore mouse input** to turn click-through off again.
+4. If Opera GX is not detected, choose **Copy Opera GX window diagnostics** and share the copied report when requesting support.
+5. Choose **Enable click-through**.
+6. Use **Restart** in the tray menu to relaunch the app, or **Exit** to close it.
+7. Press `Ctrl + Alt + P` or choose **Restore mouse input** to turn click-through off again.
 
 If the wrong window is detected, or the video flickers or disappears, disable click-through and report the browser and its version.
 
