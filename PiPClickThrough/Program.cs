@@ -305,16 +305,15 @@ internal sealed class TrayApp : IDisposable
 
             Native.GetWindowThreadProcessId(hwnd, out uint pid);
             string processName;
+            string processPath = "";
             try
             {
                 using var process = Process.GetProcessById((int)pid);
                 processName = process.ProcessName;
+                try { processPath = process.MainModule?.FileName ?? ""; }
+                catch { }
             }
             catch { return true; }
-
-            string processPath = "";
-            try { processPath = process.MainModule?.FileName ?? ""; }
-            catch { }
 
             bool isOperaGx = processName.Equals("opera_gx", StringComparison.OrdinalIgnoreCase) ||
                              processPath.Contains("Opera GX", StringComparison.OrdinalIgnoreCase);
