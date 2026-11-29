@@ -5,7 +5,7 @@ A small Windows utility that lets mouse clicks pass through a browser's Picture-
 ## Download
 
 1. Open [Releases](https://github.com/satisfyingsandscape/PiP-Click-through/releases).
-2. Download `PiPClickThrough-win-x64.exe`.
+2. Download `PiPClickThrough-v1.0.6-win-x64.exe`.
 3. Run the downloaded executable.
 
 The download is a **single standalone executable**. No ZIP extraction, separate runtime, or installation is needed.
