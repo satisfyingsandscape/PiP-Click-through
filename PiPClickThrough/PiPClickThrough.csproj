@@ -6,9 +6,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>PiPClickThrough</AssemblyName>
-    <Version>1.0.6</Version>
-    <AssemblyVersion>1.0.6.0</AssemblyVersion>
-    <FileVersion>1.0.6.0</FileVersion>
+    <Version>1.0.7</Version>
+    <AssemblyVersion>1.0.7.0</AssemblyVersion>
+    <FileVersion>1.0.7.0</FileVersion>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <RootNamespace>PiPClickThrough</RootNamespace>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
