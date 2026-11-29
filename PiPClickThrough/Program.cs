@@ -33,7 +33,7 @@ internal static class SingleInstance
 
     public static bool Acquire()
     {
-        _mutex = new Mutex(initiallyOwned: true, name: @"Local\\PiPClickThrough_SingleInstance", out bool createdNew);
+        _mutex = new Mutex(initiallyOwned: true, name: @"Local\PiPClickThrough_SingleInstance", out bool createdNew);
         return createdNew;
     }
 
