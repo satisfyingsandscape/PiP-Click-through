@@ -18,11 +18,14 @@ The download contains a **single standalone executable**. No separate runtime or
 - Google Chrome
 - Mozilla Firefox
 
-PiP detection is experimental. The utility looks for a visible popup window owned by one of these browser processes and checks its dimensions and shape. Browser updates or unusual window layouts may affect detection, so support is not guaranteed on every browser version.
+PiP detection uses browser-specific window properties and prioritizes windows explicitly identified as Picture-in-Picture. Opera GX detection also accounts for Chromium windows that have an owner window. Browser updates or unusual window layouts may still affect detection.
 
 ## Features
 
 - Make the detected PiP window click-through.
+- Detect Opera GX, Opera, Google Chrome, and Firefox PiP windows.
+- Prevent multiple copies of the app from running at the same time.
+- Keep one up-to-date Start Menu shortcut and clean up stale shortcuts from older copies.
 - Keep the PiP window always on top.
 - Toggle click-through with `Ctrl + Alt + P`.
 - Control the app from the Windows notification-area (system tray) icon.
