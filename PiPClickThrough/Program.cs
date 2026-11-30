@@ -142,7 +142,7 @@ internal sealed class TrayApp : IDisposable
     private bool _clickThrough;
     private bool _disposed;
 
-    private const string AppVersion = "1.0.7";
+    private const string AppVersion = "1.0.8";
     private const int HotkeyId = 0x5049;
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string AppValue = "PiPClickThrough";
