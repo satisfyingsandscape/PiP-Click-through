@@ -152,7 +152,6 @@ internal sealed class TrayApp : IDisposable
         _status = new ToolStripMenuItem($"PiP Click-through v{AppVersion}") { Enabled = false };
         _toggle = new ToolStripMenuItem("Enable click-through (Ctrl + Alt + P)", null, (_, _) => Toggle());
         var detect = new ToolStripMenuItem("Find PiP window", null, (_, _) => DetectAndReport());
-        var diagnostics = new ToolStripMenuItem("Copy Opera GX window diagnostics", null, (_, _) => CopyOperaGxDiagnostics());
         var restore = new ToolStripMenuItem("Restore mouse input", null, (_, _) => DisableClickThrough());
         _startup = new ToolStripMenuItem("Start with Windows", null, (_, _) => ToggleStartup())
         {
@@ -167,7 +166,6 @@ internal sealed class TrayApp : IDisposable
         _menu.Items.Add(_toggle);
         _menu.Items.Add(restore);
         _menu.Items.Add(detect);
-        _menu.Items.Add(diagnostics);
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(_startup);
         _menu.Items.Add(new ToolStripSeparator());
@@ -318,64 +316,6 @@ internal sealed class TrayApp : IDisposable
                 ToolTipIcon.Info);
         }
         UpdateMenu();
-    }
-
-    private void CopyOperaGxDiagnostics()
-    {
-        var lines = new List<string>
-        {
-            "PiP Click-through - Opera GX window diagnostics",
-            "This report includes visible and hidden top-level windows belonging to Opera GX processes.",
-            $"App click-through state: {_clickThrough}",
-            _target != IntPtr.Zero && Native.IsWindow(_target)
-                ? $"Current target: 0x{_target.ToInt64():X} | ExStyle: 0x{Native.GetWindowLongPtr(_target, Native.GWL_EXSTYLE).ToInt64():X} | WS_EX_LAYERED: {(Native.GetWindowLongPtr(_target, Native.GWL_EXSTYLE).ToInt64() & Native.WS_EX_LAYERED) != 0} | WS_EX_TRANSPARENT: {(Native.GetWindowLongPtr(_target, Native.GWL_EXSTYLE).ToInt64() & Native.WS_EX_TRANSPARENT) != 0}"
-                : "Current target: none",
-            ""
-        };
-
-        Native.EnumWindows((hwnd, _) =>
-        {
-            Native.GetWindowThreadProcessId(hwnd, out uint pid);
-            try
-            {
-                using var process = Process.GetProcessById((int)pid);
-                string processName = process.ProcessName;
-                string processPath = "";
-                try { processPath = process.MainModule?.FileName ?? ""; }
-                catch { }
-
-                bool isOperaGx = processPath.Contains("Opera GX", StringComparison.OrdinalIgnoreCase) ||
-                                 processName.Equals("opera_gx", StringComparison.OrdinalIgnoreCase);
-                if (!isOperaGx && !processName.Equals("opera", StringComparison.OrdinalIgnoreCase))
-                    return true;
-
-                Native.GetWindowRect(hwnd, out var rect);
-                long exStyle = Native.GetWindowLongPtr(hwnd, Native.GWL_EXSTYLE).ToInt64();
-                IntPtr owner = Native.GetWindow(hwnd, Native.GW_OWNER);
-                lines.Add($"HWND: 0x{hwnd.ToInt64():X} | PID: {pid} | Visible: {Native.IsWindowVisible(hwnd)}");
-                lines.Add($"Process: {processName} | Path: {processPath}");
-                lines.Add($"Class: {Native.GetWindowClassName(hwnd)} | Size: {rect.Right - rect.Left}x{rect.Bottom - rect.Top}");
-                lines.Add($"ExStyle: 0x{exStyle:X} | Topmost: {(exStyle & Native.WS_EX_TOPMOST) != 0} | ToolWindow: {(exStyle & Native.WS_EX_TOOLWINDOW) != 0} | Owner: 0x{owner.ToInt64():X}");
-                lines.Add($"Title: {Native.GetWindowTitle(hwnd)}");
-                lines.Add("");
-            }
-            catch { }
-            return true;
-        }, IntPtr.Zero);
-
-        if (lines.Count == 5)
-            lines.Add("No Opera GX process windows were found.");
-
-        try
-        {
-            Clipboard.SetText(string.Join(Environment.NewLine, lines));
-            _tray.ShowBalloonTip(3000, "Opera GX diagnostics copied",
-                "Paste the copied report into your support conversation.", ToolTipIcon.Info);
-        }
-        catch (Exception ex)
-        {
-            _tray.ShowBalloonTip(4000, "Could not copy diagnostics", ex.Message, ToolTipIcon.Error);
-        }
     }
 
     private static IntPtr FindBrowserPipWindow()
